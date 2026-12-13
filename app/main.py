@@ -4,12 +4,8 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Product
-from sqlalchemy import select
+from sqlalchemy import select, schema
 from fastapi.middleware.cors import CORSMiddleware
-
-
-
-
 
 app = FastAPI()
 
@@ -175,3 +171,13 @@ def delete_product(product_id : int, db: Session = Depends(get_db)):
             status_code=404,
             detail=f"no product with {product_id} to delete!! "
         )
+
+@app.get("/products")
+def minimum_price_filter(min_price: int, db: Session = Depends(get_db)):
+    product = db.scalars(select(Product).where(Product.price >= min_price)).all()
+    if not product:
+        raise HTTPException(
+            status_code=404,
+            detail={"Message : no product on this price range ! "}
+        )
+    return product
