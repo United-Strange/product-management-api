@@ -5,8 +5,31 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Product
 from sqlalchemy import select
+from fastapi.middleware.cors import CORSMiddleware
+
+
+
+
+
 app = FastAPI()
 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["*"],
+)
+
+
+class ProductPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    price: Decimal | None = Field(default=None, ge=0)
+    quantity: int | None = Field(default=None, ge=0)
 
 class ProductUpdate(BaseModel):
     name: str = Field(min_length=1)
@@ -98,3 +121,57 @@ def update_product(product_id: int, product: ProductUpdate, db: Session = Depend
             "quantity": produc.quantity
         }
     }
+    
+@app.patch("/products/{product_id}")
+def patch_product(product_id: int, product: ProductPatch, db: Session = Depends(get_db)):
+
+    produc = db.get(Product, product_id)
+
+    if not produc:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found!"
+        )
+
+    update_data = product.model_dump(exclude_unset=True)
+
+    if not update_data:
+        raise HTTPException(
+            status_code=400,
+            detail="No fields provided for update!"
+        )
+
+    if any(value is None for value in update_data.values()):
+        raise HTTPException(
+            status_code=422,
+            detail="Fields cannot be null!"
+        )
+
+    for key, value in update_data.items():
+        setattr(produc, key, value)
+
+    db.commit()
+    db.refresh(produc)
+
+    return {
+        "message": "Product updated successfully",
+        "product": {
+            "id": produc.id,
+            "name": produc.name,
+            "price": produc.price,
+            "quantity": produc.quantity
+        }
+    }
+    
+@app.delete("/products/{product_id}")
+def delete_product(product_id : int, db: Session = Depends(get_db)):
+    product = db.get(Product, product_id)
+    if product:
+        db.delete(product)
+        db.commit()
+        return {"message" : "Product deleted successfully!"}
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"no product with {product_id} to delete!! "
+        )

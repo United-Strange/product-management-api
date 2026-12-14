@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101827" />
+  <title>مدیریت محصولات</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="صفحه اصلی">
+        <span class="brand-mark">P</span>
+        <span>
+          <strong>Product Desk</strong>
+          <small>داشبورد مدیریت موجودی</small>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <span class="connection-indicator"><span class="status-dot"></span> پنل مدیریت محصولات</span>
+        <button id="refreshButton" class="button button-quiet" type="button">
+          <span aria-hidden="true">↻</span> بروزرسانی
+        </button>
+      </div>
+    </header>
+
+    <main id="top" class="page-content">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">PRODUCT MANAGEMENT</p>
+          <h1>مدیریت محصولات</h1>
+          <p class="page-description">محصولات، قیمت‌ها و موجودی انبارت رو از یک جا مدیریت کن.</p>
+        </div>
+        <div class="api-chip"><span class="api-chip-dot"></span> اتصال به API محلی</div>
+      </section>
+
+      <section class="stats-grid" aria-label="خلاصه موجودی">
+        <article class="stat-card">
+          <div class="stat-icon stat-icon-purple">▦</div>
+          <div class="stat-copy"><span>تعداد محصولات</span><strong id="productCount">—</strong><small>محصول ثبت‌شده</small></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon stat-icon-blue">▤</div>
+          <div class="stat-copy"><span>مجموع موجودی</span><strong id="unitCount">—</strong><small>تعداد واحد کالا</small></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon stat-icon-green">◈</div>
+          <div class="stat-copy"><span>ارزش تقریبی موجودی</span><strong id="inventoryValue">—</strong><small>قیمت × تعداد</small></div>
+        </article>
+      </section>
+
+      <section class="workspace-grid">
+        <aside class="panel add-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">NEW ITEM</p>
+              <h2>افزودن محصول</h2>
+            </div>
+            <span class="heading-icon">＋</span>
+          </div>
+          <p class="panel-description">اطلاعات محصول جدید رو وارد کن تا به دیتابیس اضافه بشه.</p>
+
+          <form id="createProductForm" class="product-form">
+            <label for="productName">نام محصول</label>
+            <input id="productName" name="name" type="text" placeholder="مثلاً Mechanical Keyboard" maxlength="100" required />
+
+            <label for="productPrice">قیمت</label>
+            <div class="input-with-suffix">
+              <input id="productPrice" name="price" type="number" placeholder="49.99" min="0" step="0.01" required />
+              <span>واحد قیمت</span>
+            </div>
+
+            <label for="productQuantity">تعداد موجودی</label>
+            <input id="productQuantity" name="quantity" type="number" placeholder="10" min="0" step="1" required />
+
+            <button class="button button-primary submit-button" type="submit">
+              <span aria-hidden="true">＋</span> ثبت محصول
+            </button>
+          </form>
+          <p class="form-footnote">با ثبت فرم، اطلاعات از طریق API در PostgreSQL ذخیره می‌شه.</p>
+        </aside>
+
+        <section class="panel products-panel">
+          <div class="products-heading-row">
+            <div class="panel-heading compact-heading">
+              <div>
+                <p class="eyebrow">YOUR INVENTORY</p>
+                <h2>فهرست محصولات</h2>
+              </div>
+              <span id="visibleCount" class="count-pill">۰ محصول</span>
+            </div>
+            <div class="search-box">
+              <span aria-hidden="true">⌕</span>
+              <input id="searchInput" type="search" placeholder="جست‌وجوی محصول..." aria-label="جست‌وجوی محصول" />
+            </div>
+          </div>
+
+          <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>محصول</th>
+                  <th>قیمت</th>
+                  <th>تعداد</th>
+                  <th>ارزش موجودی</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="productsTableBody">
+                <tr><td class="table-message" colspan="5">در حال دریافت محصولات...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <span>اطلاعات مستقیماً از Backend دریافت می‌شن.</span>
+            <span class="live-label"><span class="status-dot"></span> Local API</span>
+          </div>
+        </section>
+      </section>
+      <footer class="page-footer">Product Desk <span>•</span> ساخته‌شده با FastAPI و PostgreSQL</footer>
+    </main>
+  </div>
+
+  <dialog id="editDialog" class="edit-dialog">
+    <form id="editProductForm" method="dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">EDIT ITEM</p>
+          <h2>ویرایش محصول</h2>
+        </div>
+        <button id="closeDialogButton" class="close-button" type="button" aria-label="بستن">×</button>
+      </div>
+      <p class="panel-description">فیلدهای موردنظرت رو تغییر بده. فقط مقادیر تغییرکرده ارسال می‌شن.</p>
+      <label for="editName">نام محصول</label>
+      <input id="editName" type="text" maxlength="100" required />
+      <label for="editPrice">قیمت</label>
+      <input id="editPrice" type="number" min="0" step="0.01" required />
+      <label for="editQuantity">تعداد موجودی</label>
+      <input id="editQuantity" type="number" min="0" step="1" required />
+      <div class="dialog-actions">
+        <button id="cancelEditButton" class="button button-quiet" type="button">انصراف</button>
+        <button class="button button-primary" type="submit">ذخیره تغییرات</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
