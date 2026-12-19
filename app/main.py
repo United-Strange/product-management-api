@@ -1,14 +1,15 @@
-from fastapi import FastAPI, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, ConfigDict
 from decimal import Decimal
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Product
-from sqlalchemy import select, schema
+from sqlalchemy import select
 from fastapi.middleware.cors import CORSMiddleware
+from typing import Literal
 
 app = FastAPI()
-
+PAGE_SIZE = 10
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,12 +37,31 @@ class ProductCreate(BaseModel):
     name: str = Field(min_length=1)
     price: Decimal = Field(ge=0)
     quantity: int = Field(ge=0)
+    
+class ProductDetailResponse(BaseModel):
+    product_id: int = Field(ge=0)
+    product_name: str = Field(min_length=1)
+    product_price: Decimal = Field(ge=0)
+    product_quantity: int = Field(ge=0)
+    
+class ProductDataResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    
+    id: int
+    name: str
+    price: Decimal
+    quantity: int
 
+class ProductMutationResponse(BaseModel):
+    message: str
+    product: ProductDataResponse
+    
 @app.get("/")
 def root():
     return {"message": "Hello World"}
 
-@app.get("/products/{product_id}")
+@app.get("/products/{product_id}",
+         response_model= ProductDetailResponse)
 def get_product(product_id: int, db: Session = Depends(get_db)):
     
     product = db.get(Product, product_id)
@@ -51,7 +71,8 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
             "product_id" : product.id,
             "product_name" : product.name,
             "product_price" : product.price,
-            "product_quantity" : product.quantity
+            "product_quantity" : product.quantity,
+            "security" : "test"
         }
     else:
         raise HTTPException(
@@ -59,13 +80,57 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
             detail="Product not found!"
         )
     
-@app.get("/products")
-def list_products(db: Session = Depends(get_db)):
-    products = db.scalars(select(Product)).all()
+@app.get("/products",
+         response_model=list[ProductDetailResponse])
+def list_products(
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    search_name: str | None = None,
+    sort_order: Literal["asc", "desc"] = "asc",
+    page: int = Query(default=1, ge=1),
+    db: Session = Depends(get_db)
+):
 
-    return products
+    statement = select(Product)
+
+    if sort_order == "desc":
+        statement = statement.order_by(Product.price.desc())
+    else:
+        statement = statement.order_by(Product.price.asc())
+
+    if search_name is not None:
+        statement = statement.where(
+            Product.name.ilike(f"%{search_name}%")
+        )
+
+    if min_price is not None:
+        statement = statement.where(Product.price >= min_price)
+
+    if max_price is not None:
+        statement = statement.where(Product.price <= max_price)
+
+    offset = (page - 1) * PAGE_SIZE
+
+    statement = statement.offset(offset).limit(PAGE_SIZE)
+
+    products = db.scalars(statement).all()
     
-@app.post("/products")
+    
+    result = []
+
+    for product in products:
+        result.append({
+            "product_id": product.id,
+            "product_name": product.name,
+            "product_price": product.price,
+            "product_quantity": product.quantity
+        })
+
+    return result
+
+  
+@app.post("/products",
+          response_model=ProductMutationResponse)
 def create_product(product: ProductCreate, db: Session = Depends(get_db)):
     
     new_product = Product(
@@ -81,49 +146,46 @@ def create_product(product: ProductCreate, db: Session = Depends(get_db)):
     
     return {
         "message": "Product created successfully",
-        "product": {
-            "id": new_product.id,
-            "name": new_product.name,
-            "price": new_product.price,
-            "quantity": new_product.quantity
-        }
+        "product": new_product
     }
     
     
-@app.put("/products/{product_id}")
+@app.put("/products/{product_id}",
+         response_model=ProductMutationResponse)
 def update_product(product_id: int, product: ProductUpdate, db: Session = Depends(get_db)):
 
-    produc = db.get(Product, product_id)
+    producs = db.get(Product, product_id)
 
-    if not produc:
+    if not producs:
         raise HTTPException(
             status_code=404,
             detail="Product not found!"
         )
 
-    produc.name = product.name
-    produc.price = product.price
-    produc.quantity = product.quantity
+    producs.name = product.name
+    producs.price = product.price
+    producs.quantity = product.quantity
 
     db.commit()
-    db.refresh(produc)
+    db.refresh(producs)
 
     return {
         "message": "Product updated successfully",
         "product": {
-            "id": produc.id,
-            "name": produc.name,
-            "price": produc.price,
-            "quantity": produc.quantity
+            "id": producs.id,
+            "name": producs.name,
+            "price": producs.price,
+            "quantity": producs.quantity
         }
     }
     
-@app.patch("/products/{product_id}")
+@app.patch("/products/{product_id}",
+           response_model=ProductMutationResponse)
 def patch_product(product_id: int, product: ProductPatch, db: Session = Depends(get_db)):
 
-    produc = db.get(Product, product_id)
+    producs = db.get(Product, product_id)
 
-    if not produc:
+    if not producs:
         raise HTTPException(
             status_code=404,
             detail="Product not found!"
@@ -144,18 +206,18 @@ def patch_product(product_id: int, product: ProductPatch, db: Session = Depends(
         )
 
     for key, value in update_data.items():
-        setattr(produc, key, value)
+        setattr(producs, key, value)
 
     db.commit()
-    db.refresh(produc)
+    db.refresh(producs)
 
     return {
         "message": "Product updated successfully",
         "product": {
-            "id": produc.id,
-            "name": produc.name,
-            "price": produc.price,
-            "quantity": produc.quantity
+            "id": producs.id,
+            "name": producs.name,
+            "price": producs.price,
+            "quantity": producs.quantity
         }
     }
     
@@ -171,13 +233,3 @@ def delete_product(product_id : int, db: Session = Depends(get_db)):
             status_code=404,
             detail=f"no product with {product_id} to delete!! "
         )
-
-@app.get("/products")
-def minimum_price_filter(min_price: int, db: Session = Depends(get_db)):
-    product = db.scalars(select(Product).where(Product.price >= min_price)).all()
-    if not product:
-        raise HTTPException(
-            status_code=404,
-            detail={"Message : no product on this price range ! "}
-        )
-    return product
