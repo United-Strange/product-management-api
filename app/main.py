@@ -39,10 +39,11 @@ class ProductCreate(BaseModel):
     quantity: int = Field(ge=0)
     
 class ProductDetailResponse(BaseModel):
-    product_id: int = Field(ge=0)
-    product_name: str = Field(min_length=1)
-    product_price: Decimal = Field(ge=0)
-    product_quantity: int = Field(ge=0)
+    model_config = ConfigDict(from_attributes=True)
+    product_id: int = Field(validation_alias="id",ge=0)
+    product_name: str = Field(validation_alias="name",min_length=1)
+    product_price: Decimal = Field(validation_alias="price",ge=0)
+    product_quantity: int = Field(validation_alias="quantity",ge=0)
     
 class ProductDataResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -67,13 +68,7 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
     product = db.get(Product, product_id)
     
     if product:
-        return {
-            "product_id" : product.id,
-            "product_name" : product.name,
-            "product_price" : product.price,
-            "product_quantity" : product.quantity,
-            "security" : "test"
-        }
+        return product
     else:
         raise HTTPException(
             status_code=404,
@@ -116,21 +111,12 @@ def list_products(
     products = db.scalars(statement).all()
     
     
-    result = []
-
-    for product in products:
-        result.append({
-            "product_id": product.id,
-            "product_name": product.name,
-            "product_price": product.price,
-            "product_quantity": product.quantity
-        })
-
-    return result
+    return products
 
   
 @app.post("/products",
-          response_model=ProductMutationResponse)
+          response_model=ProductMutationResponse,
+          status_code=201)
 def create_product(product: ProductCreate, db: Session = Depends(get_db)):
     
     new_product = Product(
@@ -171,12 +157,7 @@ def update_product(product_id: int, product: ProductUpdate, db: Session = Depend
 
     return {
         "message": "Product updated successfully",
-        "product": {
-            "id": producs.id,
-            "name": producs.name,
-            "price": producs.price,
-            "quantity": producs.quantity
-        }
+        "product": producs
     }
     
 @app.patch("/products/{product_id}",
@@ -213,13 +194,9 @@ def patch_product(product_id: int, product: ProductPatch, db: Session = Depends(
 
     return {
         "message": "Product updated successfully",
-        "product": {
-            "id": producs.id,
-            "name": producs.name,
-            "price": producs.price,
-            "quantity": producs.quantity
-        }
-    }
+        "product": producs
+            }
+    
     
 @app.delete("/products/{product_id}")
 def delete_product(product_id : int, db: Session = Depends(get_db)):
