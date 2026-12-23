@@ -1,13 +1,14 @@
 from fastapi import FastAPI, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from decimal import Decimal
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Product
+from app.models import Product, User
 from sqlalchemy import select
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Literal
-
+from datetime import datetime
+from security import hash_password
 app = FastAPI()
 PAGE_SIZE = 10
 
@@ -44,6 +45,24 @@ class ProductDetailResponse(BaseModel):
     product_name: str = Field(validation_alias="name",min_length=1)
     product_price: Decimal = Field(validation_alias="price",ge=0)
     product_quantity: int = Field(validation_alias="quantity",ge=0)
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=1)
+    email: EmailStr
+    password: str = Field(min_length=8)
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    email: EmailStr
+    created_at: datetime
+    is_active: bool
+
+class UserRegistrationResponse(BaseModel):
+    message: str
+    account_info: UserResponse
     
 class ProductDataResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -210,3 +229,32 @@ def delete_product(product_id : int, db: Session = Depends(get_db)):
             status_code=404,
             detail=f"no product with {product_id} to delete!! "
         )
+@app.post("/users/register", response_model=UserRegistrationResponse, status_code=201)
+def user_register(user_info: UserCreate, db: Session = Depends(get_db)):
+    statement = select(User).where(User.email == user_info.email)
+    statement_2 = select(User).where(User.username == user_info.username)
+    check_email = db.scalars(statement).first()
+    check_username = db.scalars(statement_2).first()
+    if check_username:
+        raise HTTPException(
+            status_code=409,
+            detail= "there is an username like this"
+        )
+    if check_email:
+            raise HTTPException(
+                status_code=409,
+                detail="there is an account with this email!"
+            )
+    else:
+        new_user = User(
+            username = user_info.username,
+            email = user_info.email,
+            password_hash = hash_password(user_info.password)
+        )
+        db.add(new_user)
+        db.commit()
+        db.refresh(new_user)
+        return{
+            "message" : "Your account has seccesfuly created!",
+            "account_info" : new_user
+        }
