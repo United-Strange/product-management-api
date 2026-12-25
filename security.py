@@ -1,5 +1,34 @@
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+import os
+import jwt
+from dotenv import load_dotenv
+from datetime import datetime, timedelta, timezone
+
+load_dotenv()
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY is missing!")
+
+def create_access_token(data: dict) -> str:
+    to_encode = data.copy()
+
+    expire = datetime.now(timezone.utc) + timedelta(minutes=30)
+
+    to_encode.update({"exp": expire})
+
+    encoded_jwt = jwt.encode(
+        to_encode,
+        os.getenv("SECRET_KEY"),
+        algorithm="HS256"
+    )
+
+    return encoded_jwt
+
+
 password_hasher = PasswordHasher()
 
 def hash_password(password: str) -> str:

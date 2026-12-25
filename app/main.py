@@ -8,9 +8,14 @@ from sqlalchemy import select
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Literal
 from datetime import datetime
-from security import hash_password
+from security import hash_password, verify_password, create_access_token
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 app = FastAPI()
 PAGE_SIZE = 10
+bearer_scheme = HTTPBearer()
+
+
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,6 +33,10 @@ class ProductPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1)
     price: Decimal | None = Field(default=None, ge=0)
     quantity: int | None = Field(default=None, ge=0)
+
+class LoginInfo(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8)
 
 class ProductUpdate(BaseModel):
     name: str = Field(min_length=1)
@@ -63,7 +72,11 @@ class UserResponse(BaseModel):
 class UserRegistrationResponse(BaseModel):
     message: str
     account_info: UserResponse
-    
+
+class UserLoginMessageResponse(BaseModel):
+    message: str
+    access_token: str
+    token_type: str
 class ProductDataResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     
@@ -258,3 +271,29 @@ def user_register(user_info: UserCreate, db: Session = Depends(get_db)):
             "message" : "Your account has seccesfuly created!",
             "account_info" : new_user
         }
+@app.post("/users/login", response_model=UserLoginMessageResponse)
+def login(Login: LoginInfo, db:Session = Depends(get_db)):
+    validation = db.scalar(select(User).where(User.email == Login.email))
+    if validation is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password"
+        )
+    if not verify_password(Login.password, validation.password_hash):
+        raise HTTPException(
+            status_code=401,
+            detail= "Invalid email or password"
+        )
+    if not validation.is_active:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password"
+        )
+    else:
+        return {
+            "message": "you have seccesfuly logined",
+            "access_token": create_access_token(
+                {"sub": str(validation.id)}
+                ),
+            "token_type": "bearer"
+                }
