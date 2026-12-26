@@ -4,7 +4,7 @@ import os
 import jwt
 from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
-
+from jwt.exceptions import InvalidTokenError
 load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -27,6 +27,17 @@ def create_access_token(data: dict) -> str:
     )
 
     return encoded_jwt
+
+def decode_access_token(token: str) -> dict:
+    payload = jwt.decode(
+        token,
+        os.getenv("SECRET_KEY"),
+        algorithms=["HS256"],
+        options={"require": ["sub", "exp"]}
+    )
+
+    return payload
+
 
 
 password_hasher = PasswordHasher()

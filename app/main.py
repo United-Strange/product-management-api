@@ -8,10 +8,14 @@ from sqlalchemy import select
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Literal
 from datetime import datetime
-from security import hash_password, verify_password, create_access_token
+from security import hash_password, verify_password, create_access_token, decode_access_token
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from jwt.exceptions import InvalidTokenError
 app = FastAPI()
 PAGE_SIZE = 10
+
+
+
 bearer_scheme = HTTPBearer()
 
 
@@ -297,3 +301,28 @@ def login(Login: LoginInfo, db:Session = Depends(get_db)):
                 ),
             "token_type": "bearer"
                 }
+def get_current_user(
+        credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+        db: Session = Depends(get_db)
+):
+    try:
+        user_info = decode_access_token(credentials.credentials)
+        user_id = int(user_info["sub"])
+    except(InvalidTokenError, ValueError, TypeError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication"
+        )
+    validation = db.get(User, user_id)
+
+    if validation is None or not validation.is_active:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication credentials"
+        )
+    return validation
+
+@app.get("/users/me",response_model=UserResponse)
+def get_my_profile(current_user: User = Depends(get_current_user)):
+    return current_user
+
